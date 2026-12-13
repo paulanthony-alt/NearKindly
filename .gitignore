@@ -22,3 +22,6 @@ playwright-report/
 # Real submissions and verification evidence must never live in this repository
 private/
 evidence/
+
+# Static preview snapshot (generated)
+.preview/
