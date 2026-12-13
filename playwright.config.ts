@@ -14,7 +14,7 @@ export default defineConfig({
   },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], javaScriptEnabled: false } },
-    { name: 'mobile-360', use: { ...devices['Desktop Chrome'], viewport: { width: 360, height: 740 }, javaScriptEnabled: false } },
+    { name: 'mobile-360', testIgnore: /personas\.spec\.ts/, use: { ...devices['Desktop Chrome'], viewport: { width: 360, height: 740 }, javaScriptEnabled: false } },
   ],
   webServer: {
     // Fresh synthetic data, production build, foreground preview server.
