@@ -1,0 +1,27 @@
+---
+import { toSearchParams, type Filters } from '../lib/directory/filters';
+
+interface Props {
+  filters: Filters;
+  page: number;
+  pageCount: number;
+}
+const { filters, page, pageCount } = Astro.props;
+const href = (p: number) => `/find?${toSearchParams({ ...filters, page: p }).toString()}`;
+const pages = Array.from({ length: pageCount }, (_, i) => i + 1);
+---
+{pageCount > 1 && (
+  <nav class="pagination" aria-label="Results pages">
+    <ul>
+      {page > 1 && <li><a href={href(page - 1)} rel="prev">Previous<span class="visually-hidden"> page</span></a></li>}
+      {pages.map((p) => (
+        <li>
+          {p === page
+            ? <span aria-current="page">Page {p}</span>
+            : <a href={href(p)} aria-label={`Page ${p}`}>{p}</a>}
+        </li>
+      ))}
+      {page < pageCount && <li><a href={href(page + 1)} rel="next">Next<span class="visually-hidden"> page</span></a></li>}
+    </ul>
+  </nav>
+)}

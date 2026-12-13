@@ -1,0 +1,56 @@
+---
+import '../styles/global.css';
+import { SITE } from '../lib/site';
+
+interface Props {
+  title: string;
+  description?: string;
+  current?: 'find' | 'home' | 'about';
+  noindex?: boolean;
+}
+const { title, description = SITE.tagline, current, noindex = SITE.demoMode } = Astro.props;
+const pageTitle = title === SITE.name ? title : `${title} · ${SITE.name}`;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <meta name="referrer" content="no-referrer" />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+    {SITE.demoMode && (
+      <div class="demo-banner" role="note">
+        <div class="container">
+          <strong>Demo only.</strong> Every organization, activity, link and phone number on this site is fictional sample data.
+        </div>
+      </div>
+    )}
+    <header class="site-header">
+      <div class="container">
+        <a class="site-name" href="/">{SITE.name}</a>
+        <nav class="site-nav" aria-label="Main">
+          <ul>
+            <li><a href="/find" aria-current={current === 'find' ? 'page' : undefined}>Find activities</a></li>
+            <li><a href="/about" aria-current={current === 'about' ? 'page' : undefined}>About this demo</a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <div class="container">
+        <slot />
+      </div>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <p>{SITE.name} is the proposed public site for the {SITE.initiative} initiative. It is a local prototype and is not affiliated with any organization shown.</p>
+        <p><a href="/about">About this demo and how listings are checked</a></p>
+      </div>
+    </footer>
+  </body>
+</html>

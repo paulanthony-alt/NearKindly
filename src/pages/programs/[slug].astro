@@ -1,0 +1,150 @@
+---
+import Base from '../../layouts/Base.astro';
+import Fallbacks from '../../components/Fallbacks.astro';
+import { getDb } from '../../lib/db';
+import { getPublicListing, type ListingDetail } from '../../lib/directory/queries';
+import { CATEGORIES, TIMES_OF_DAY } from '../../lib/directory/filters';
+import { accessLabel, formatDate, formatSession } from '../../lib/format';
+
+const slug = Astro.params.slug ?? '';
+let detail: ListingDetail | null = null;
+let outage = false;
+try {
+  // Unknown and non-public listings are indistinguishable here on purpose (DIR-02).
+  detail = /^[a-z0-9][a-z0-9-]{0,99}$/.test(slug) ? await getPublicListing(getDb(), slug) : null;
+} catch {
+  outage = true;
+}
+if (outage) Astro.response.status = 503;
+else if (!detail) Astro.response.status = 404;
+
+const l = detail?.listing;
+const backHref = l ? `/find?area=${l.areaSlug}` : '/find';
+const categoryLabels = l ? l.categories.map((c) => CATEGORIES[c as keyof typeof CATEGORIES] ?? c) : [];
+const timeLabels = l ? l.timesOfDay.map((t) => TIMES_OF_DAY[t as keyof typeof TIMES_OF_DAY] ?? t) : [];
+---
+{outage && (
+  <Base title="Temporarily unavailable">
+    <h1>This page is temporarily unavailable</h1>
+    <div class="alert warn" role="alert">
+      <p>Please <a href={Astro.url.pathname}>try again</a> in a few minutes.</p>
+      <Fallbacks />
+    </div>
+  </Base>
+)}
+
+{!outage && !l && (
+  <Base title="Listing not available" noindex>
+    <h1>This listing isn’t available</h1>
+    <div class="measure">
+      <p>It may have ended, be under review, or the link may be mistyped. Listings are hidden whenever their details are out of date or being checked.</p>
+      <p><a class="button" href="/find">Browse current activities</a></p>
+      <p>Other ways to find activities:</p>
+      <Fallbacks />
+    </div>
+  </Base>
+)}
+
+{!outage && l && detail && (
+  <Base title={l.title} description={l.summary}>
+    <nav class="breadcrumb no-print" aria-label="Breadcrumb">
+      <ol>
+        <li><a href="/find">Find activities</a></li>
+        <li><a href={backHref}>{l.areaLabel}</a></li>
+        <li aria-current="page">{l.title}</li>
+      </ol>
+    </nav>
+
+    <article class="measure" aria-labelledby="listing-title">
+      <h1 id="listing-title">{l.title}</h1>
+      <p>Run by <strong>{l.hostName}</strong></p>
+      <p>{l.summary}</p>
+
+      <section aria-labelledby="who-heading">
+        <h2 id="who-heading">Who can join</h2>
+        <p><strong>{l.eligibility.label}.</strong>{l.eligibility.note && ` ${l.eligibility.note}`}</p>
+        {l.supervision && (
+          <p><strong>Supervision and permission:</strong> {l.supervision}</p>
+        )}
+        {l.companions && <p><strong>Companions:</strong> {l.companions}</p>}
+      </section>
+
+      <section class="handoff" aria-labelledby="join-heading">
+        <h2 id="join-heading">How to join</h2>
+        {l.handoff.type === 'website' && (
+          <>
+            <p><a class="button full-mobile" href={l.handoff.url} rel="noreferrer">Visit the host’s registration page</a></p>
+            <p class="destination">This link goes to <strong>{l.handoff.hostname}</strong>, run by {l.hostName}.</p>
+            {l.handoff.phone && <p>Or call <a href={`tel:${l.handoff.phone.replace(/[^0-9+]/g, '')}`}>{l.handoff.phone}</a>.</p>}
+          </>
+        )}
+        {l.handoff.type === 'phone' && (
+          <>
+            <p><a class="button full-mobile" href={`tel:${l.handoff.tel}`}>Call {l.hostName}</a></p>
+            <p>Phone: <strong>{l.handoff.phone}</strong></p>
+          </>
+        )}
+        {l.handoff.type === 'drop_in' && (
+          <>
+            <p><strong>No registration needed.</strong> {l.handoff.note}</p>
+            {l.handoff.phone && <p>Questions? Call <a href={`tel:${l.handoff.phone.replace(/[^0-9+]/g, '')}`}>{l.handoff.phone}</a>.</p>}
+          </>
+        )}
+        {l.handoff.type === 'none' && <p>Contact the host directly for details.</p>}
+      </section>
+
+      {l.firstVisit && (
+        <section aria-labelledby="first-visit-heading">
+          <h2 id="first-visit-heading">What to expect on your first visit</h2>
+          <p>{l.firstVisit}</p>
+        </section>
+      )}
+
+      <section aria-labelledby="details-heading">
+        <h2 id="details-heading">Details</h2>
+        <dl class="facts">
+          <div>
+            <dt>Schedule</dt>
+            <dd>
+              {l.schedule.text && <p>{l.schedule.text}</p>}
+              {detail.occurrences.length > 0 ? (
+                <ul>
+                  {detail.occurrences.map((o) => (
+                    <li>
+                      {o.status === 'cancelled'
+                        ? <><span class="cancelled">{formatSession(o.starts_at, o.ends_at, o.timezone)}</span> — <strong>Cancelled.</strong>{o.note && ` ${o.note}`}</>
+                        : formatSession(o.starts_at, o.ends_at, o.timezone)}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                !l.schedule.text && <p>Check the host’s schedule.</p>
+              )}
+            </dd>
+          </div>
+          <div><dt>Cost</dt><dd>{l.cost.label}{l.cost.note && `. ${l.cost.note}`}</dd></div>
+          <div><dt>Where</dt><dd>{l.venue.name}{l.venue.address && <><br />{l.venue.address}</>}<br />{l.areaLabel}</dd></div>
+          {categoryLabels.length > 0 && <div><dt>Activity type</dt><dd>{categoryLabels.join(', ')}</dd></div>}
+          {timeLabels.length > 0 && <div><dt>Time of day</dt><dd>{timeLabels.join(', ')}</dd></div>}
+          <div><dt>Languages used in the activity</dt><dd>{l.languages.length ? l.languages.join(', ') : 'Not stated'}</dd></div>
+        </dl>
+      </section>
+
+      <section aria-labelledby="access-heading">
+        <h2 id="access-heading">Access and arrival</h2>
+        <dl class="facts">
+          <div><dt>Step-free entry</dt><dd>{accessLabel(l.access.stepFree)}</dd></div>
+          <div><dt>Accessible restroom</dt><dd>{accessLabel(l.access.restroom)}</dd></div>
+          {l.access.note && <div><dt>Notes</dt><dd>{l.access.note}</dd></div>}
+        </dl>
+        <p class="hint">Only the host can confirm current details or arrange an accommodation. Contact them using the details above.</p>
+      </section>
+
+      <p class="checked">
+        Details checked {formatDate(l.reviewedAt, l.timezone)}. This listing is hidden automatically if it is not checked again by {formatDate(l.reviewDueAt, l.timezone)}.
+        Listing reference: <strong>{l.publicId}</strong>.
+      </p>
+      <p class="no-print"><a href={backHref}>Back to activities in {l.areaLabel}</a></p>
+    </article>
+  </Base>
+)}

@@ -1,0 +1,24 @@
+# Dependencies and build output
+node_modules/
+dist/
+.astro/
+.cloudflare/
+.wrangler/
+
+# Test artifacts (synthetic data only, but never committed)
+test-results/
+playwright-report/
+
+# Local environment and secrets — never commit
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.sqlite
+*.sqlite3
+*.db
+
+# Real submissions and verification evidence must never live in this repository
+private/
+evidence/

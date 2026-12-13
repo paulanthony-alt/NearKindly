@@ -1,0 +1,54 @@
+---
+import Base from '../layouts/Base.astro';
+import Fallbacks from '../components/Fallbacks.astro';
+import { getDb } from '../lib/db';
+import { listEnabledAreas, type PublicArea } from '../lib/directory/queries';
+import { SITE } from '../lib/site';
+
+let areas: PublicArea[] = [];
+let outage = false;
+try {
+  areas = await listEnabledAreas(getDb());
+} catch {
+  outage = true;
+  Astro.response.status = 503;
+}
+---
+<Base title={SITE.name} current="home">
+  <div class="measure">
+    <h1>{SITE.tagline}</h1>
+    <p>Choose your area to see recurring activities run by libraries, recreation centers and community organizations. Every listing shows who runs it, what it costs, who can join and what to expect on your first visit.</p>
+
+    {outage ? (
+      <div class="alert warn" role="alert">
+        <h2>The directory is temporarily unavailable</h2>
+        <p>Please <a href="/">try again</a> in a few minutes. In the meantime:</p>
+        <Fallbacks />
+      </div>
+    ) : areas.length === 0 ? (
+      <div class="alert">
+        <h2>The directory is in development</h2>
+        <p>No areas are open yet.</p>
+        <Fallbacks />
+      </div>
+    ) : (
+      <form method="get" action="/find" class="no-print">
+        <p>
+          <label for="home-area">Your area</label><br />
+          <select id="home-area" name="area" required aria-describedby="home-area-hint">
+            <option value="">Choose an area</option>
+            {areas.map((a) => <option value={a.slug}>{a.label}</option>)}
+          </select>
+        </p>
+        <p class="hint" id="home-area-hint">Currently covering: {areas.map((a) => a.label).join(', ')}.</p>
+        <p><button class="button full-mobile" type="submit">Find activities</button></p>
+      </form>
+    )}
+
+    <h2>How listings are checked</h2>
+    <p>Activities come from established organizations. Each listing is reviewed by a person and shows the date its details were last checked. Listings that pass their review date are hidden automatically until they are checked again. <a href="/about">Read more about verification</a>.</p>
+
+    <h2>Coming next</h2>
+    <p>Volunteer roles, a way for organizations to submit activities, and resources for a first visit are planned for later stages of the pilot.</p>
+  </div>
+</Base>

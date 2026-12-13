@@ -1,0 +1,65 @@
+---
+import type { PublicArea } from '../lib/directory/queries';
+import { ACCESS_FEATURES, AUDIENCES, CATEGORIES, COSTS, TIMES_OF_DAY, type Filters } from '../lib/directory/filters';
+
+interface Props {
+  areas: PublicArea[];
+  filters: Filters;
+}
+const { areas, filters } = Astro.props;
+const moreOpen = filters.audience !== null || filters.cost !== null || filters.access.length > 0;
+const cats = Object.entries(CATEGORIES);
+const times = Object.entries(TIMES_OF_DAY);
+---
+<form method="get" action="/find" aria-labelledby="filters-heading">
+  <h2 id="filters-heading">Search</h2>
+  <p>
+    <label for="area">Area</label><br />
+    <select id="area" name="area" required aria-describedby="area-hint">
+      <option value="" selected={!filters.area}>Choose an area</option>
+      {areas.map((a) => <option value={a.slug} selected={filters.area === a.slug}>{a.label}</option>)}
+    </select>
+  </p>
+  <p class="hint" id="area-hint">Only the areas listed are covered during the pilot.</p>
+
+  <fieldset>
+    <legend>Activity type</legend>
+    {cats.map(([value, label]) => (
+      <label class="check"><input type="checkbox" name="category" value={value} checked={filters.categories.includes(value as never)} />{label}</label>
+    ))}
+  </fieldset>
+
+  <fieldset>
+    <legend>Time of day</legend>
+    {times.map(([value, label]) => (
+      <label class="check"><input type="checkbox" name="time" value={value} checked={filters.times.includes(value as never)} />{label}</label>
+    ))}
+  </fieldset>
+
+  <details class="more" open={moreOpen}>
+    <summary>More filters: age group, cost, access</summary>
+    <fieldset>
+      <legend>Age group</legend>
+      {Object.entries(AUDIENCES).map(([value, label]) => (
+        <label class="check"><input type="checkbox" name="audience" value={value} checked={filters.audience === value} />{label}</label>
+      ))}
+      <p class="hint">Shows only activities whose host has confirmed teen eligibility and supervision. You will not be asked for your age.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Cost</legend>
+      {Object.entries(COSTS).map(([value, label]) => (
+        <label class="check"><input type="checkbox" name="cost" value={value} checked={filters.cost === value} />{label}</label>
+      ))}
+    </fieldset>
+    <fieldset>
+      <legend>Access features</legend>
+      {Object.entries(ACCESS_FEATURES).map(([value, label]) => (
+        <label class="check"><input type="checkbox" name="access" value={value} checked={filters.access.includes(value as never)} />{label}</label>
+      ))}
+      <p class="hint">Matches only features the host has confirmed. Activities where a feature is unknown are left out.</p>
+    </fieldset>
+  </details>
+
+  <p><button class="button full-mobile" type="submit">Show activities</button></p>
+  {filters.area && <p><a href={`/find?area=${encodeURIComponent(filters.area)}`}>Clear all filters</a> (keeps your area)</p>}
+</form>

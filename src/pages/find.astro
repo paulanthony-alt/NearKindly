@@ -1,0 +1,121 @@
+---
+import Base from '../layouts/Base.astro';
+import FinderForm from '../components/FinderForm.astro';
+import ListingCard from '../components/ListingCard.astro';
+import Pagination from '../components/Pagination.astro';
+import Fallbacks from '../components/Fallbacks.astro';
+import { getDb } from '../lib/db';
+import { describeFilters, hasRefinements, parseFilters } from '../lib/directory/filters';
+import { findEnabledArea, listEnabledAreas, searchListings, type PublicArea, type SearchResult } from '../lib/directory/queries';
+
+const { filters, rejected } = parseFilters(Astro.url.searchParams);
+
+let areas: PublicArea[] = [];
+let area: PublicArea | null = null;
+let result: SearchResult | null = null;
+let state: 'choose' | 'unsupported' | 'results' | 'outage' = 'choose';
+
+try {
+  const db = getDb();
+  areas = await listEnabledAreas(db);
+  if (filters.area) {
+    area = await findEnabledArea(db, filters.area);
+    if (area) {
+      result = await searchListings(db, filters);
+      state = 'results';
+    } else {
+      state = 'unsupported';
+    }
+  } else if (Astro.url.searchParams.has('area') && rejected.includes('Area')) {
+    state = 'unsupported';
+  }
+} catch {
+  state = 'outage';
+  Astro.response.status = 503;
+}
+
+const applied = describeFilters(filters);
+const title = state === 'results' && area ? `Activities in ${area.label}` : 'Find activities';
+---
+<Base title={title} current="find">
+  <h1>Find activities</h1>
+
+  {state === 'outage' && (
+    <div class="alert warn" role="alert">
+      <h2>Results could not load</h2>
+      <p>Something went wrong on our side. Please <a href={Astro.url.pathname + Astro.url.search}>try again</a>.</p>
+      <Fallbacks />
+    </div>
+  )}
+
+  {state !== 'outage' && (
+    <div class="finder">
+      <div>
+        <FinderForm areas={areas} filters={{ ...filters, area: area?.slug ?? null }} />
+      </div>
+
+      <section aria-labelledby="results-heading">
+        {rejected.length > 0 && state !== 'unsupported' && (
+          <div class="alert warn" role="status">
+            <p>Some options in this link are no longer available and were ignored: {rejected.join(', ')}. Use the search form to choose again.</p>
+          </div>
+        )}
+
+        {state === 'choose' && (
+          <>
+            <h2 id="results-heading">Choose an area to begin</h2>
+            <p>Pick an area from the search form to see activities there. Covered areas: {areas.map((a) => a.label).join(', ')}.</p>
+          </>
+        )}
+
+        {state === 'unsupported' && (
+          <>
+            <h2 id="results-heading">We don’t cover that area yet</h2>
+            <p>This pilot covers only these areas:</p>
+            <ul>{areas.map((a) => <li><a href={`/find?area=${a.slug}`}>{a.label}</a></li>)}</ul>
+            <p>Outside those areas, these may help:</p>
+            <Fallbacks />
+          </>
+        )}
+
+        {state === 'results' && result && area && (
+          <>
+            <h2 id="results-heading">
+              {result.total === 0 ? 'No activities match' : `${result.total} ${result.total === 1 ? 'activity' : 'activities'}`} in {area.label}
+            </h2>
+            {applied.length > 0 && (
+              <>
+                <p class="visually-hidden">Filters applied:</p>
+                <ul class="applied" aria-label="Filters applied">{applied.map((label) => <li>{label}</li>)}</ul>
+              </>
+            )}
+            {result.total === 0 ? (
+              <div class="alert">
+                {hasRefinements(filters) ? (
+                  <>
+                    <p>Nothing in {area.label} matches all of these filters. Try removing one filter, or <a href={`/find?area=${area.slug}`}>clear all filters</a>.</p>
+                    <p>Other ways to find activities:</p>
+                    <Fallbacks />
+                  </>
+                ) : (
+                  <>
+                    <p>There are no current listings in {area.label}. Try another covered area, or:</p>
+                    <Fallbacks />
+                  </>
+                )}
+              </div>
+            ) : (
+              <>
+                {result.pageCount > 1 && <p>Page {result.page} of {result.pageCount}</p>}
+                <ul class="results-list">
+                  {result.items.map((item) => <li><ListingCard listing={item} /></li>)}
+                </ul>
+                <Pagination filters={filters} page={result.page} pageCount={result.pageCount} />
+              </>
+            )}
+          </>
+        )}
+      </section>
+    </div>
+  )}
+</Base>

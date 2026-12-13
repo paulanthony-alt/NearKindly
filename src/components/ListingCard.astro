@@ -1,0 +1,29 @@
+---
+import type { PublicListing } from '../lib/directory/projection';
+import { formatNext } from '../lib/format';
+
+interface Props {
+  listing: PublicListing;
+  headingLevel?: 'h3';
+}
+const { listing } = Astro.props;
+const href = `/programs/${listing.slug}`;
+const when = listing.schedule.nextStart
+  ? `Next: ${formatNext(listing.schedule.nextStart, listing.timezone)}`
+  : (listing.schedule.text ?? 'Check the host’s schedule');
+const facts: string[] = [];
+if (listing.access.stepFree === 'yes') facts.push('Step-free entry');
+if (listing.languages.length > 1) facts.push(`Languages: ${listing.languages.join(', ')}`);
+if (listing.handoff.type === 'drop_in') facts.push('Drop-in');
+---
+<article class="card" aria-labelledby={`t-${listing.publicId}`}>
+  <h3 id={`t-${listing.publicId}`}><a href={href}>{listing.title}</a></h3>
+  <dl>
+    <dt>Host</dt><dd>{listing.hostName}</dd>
+    <dt>Where</dt><dd>{listing.areaLabel}</dd>
+    <dt>When</dt><dd>{when}</dd>
+    <dt>Cost</dt><dd>{listing.cost.label}</dd>
+    <dt>Who</dt><dd>{listing.eligibility.label}</dd>
+    {facts.length > 0 && <><dt>Also</dt><dd>{facts.join(' · ')}</dd></>}
+  </dl>
+</article>

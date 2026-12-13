@@ -1,0 +1,27 @@
+---
+import Base from '../layouts/Base.astro';
+import { SITE } from '../lib/site';
+---
+<Base title="About this demo" current="about">
+  <div class="measure">
+    <h1>About this demo</h1>
+    <p>{SITE.name} is the proposed public site for {SITE.initiative}, an initiative that helps people find a realistic way to spend time with others in their community. This is a <strong>local prototype</strong>. Every organization, activity, address, link and phone number shown is fictional. Links go to reserved example domains.</p>
+
+    <h2>How listings are checked</h2>
+    <ul>
+      <li>Only activities run by established organizations are listed. The organization’s identity is checked separately from the activity details.</li>
+      <li>Each listing shows when its details were last checked. If it is not checked again by its due date, it is hidden automatically.</li>
+      <li>Listings can be suspended at any time while a concern is looked into. Suspended listings disappear from every page.</li>
+      <li>Changes from a host are reviewed before they replace what you see.</li>
+      <li>Teen results include only activities where the host has directly confirmed age rules, adult supervision and any permission requirements.</li>
+      <li>A listing is not a safety certification of a venue or organization. Only the host can confirm current capacity or arrange an accommodation.</li>
+    </ul>
+
+    <h2>What this site does not do</h2>
+    <ul>
+      <li>No accounts, profiles, messaging or matching with strangers.</li>
+      <li>No questions about your age, health or circumstances. Filters use general categories only.</li>
+      <li>No tracking cookies.</li>
+    </ul>
+  </div>
+</Base>

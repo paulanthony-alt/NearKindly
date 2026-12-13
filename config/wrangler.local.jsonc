@@ -1,0 +1,15 @@
+{
+  // Used only by the Wrangler CLI to apply migrations to the LOCAL database.
+  // @astrojs/cloudflare reads cloudflare.config.ts instead. No remote resource
+  // exists; the database_id is a local placeholder shared with that file.
+  "name": "nearkindly-local",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "nearkindly-local",
+      "database_id": "00000000-0000-4000-8000-00000000d1d1",
+      "migrations_dir": "../migrations"
+    }
+  ]
+}
