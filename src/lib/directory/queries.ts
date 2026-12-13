@@ -48,7 +48,8 @@ const SELECT_COLUMNS = `
   r.supervision_note, r.companions_note, r.cost, r.cost_note,
   r.application_type, r.official_url, r.public_phone, r.drop_in_note,
   r.venue_name, r.public_address, r.access_step_free, r.access_restroom, r.access_note,
-  r.languages, r.schedule_kind, r.recurrence_text, r.reviewed_at, r.review_due_at,
+  r.languages, r.signup_languages, r.day_types, r.transport_note, r.transport_status,
+  r.role_setting, r.time_commitment, r.training_note, r.screening_note, r.schedule_kind, r.recurrence_text, r.reviewed_at, r.review_due_at,
   o.public_name AS host_name, a.slug AS area_slug, a.public_label AS area_label, a.timezone,
   (SELECT MIN(oc.starts_at) FROM occurrences oc
      WHERE oc.revision_id = r.id AND oc.status = 'scheduled' AND oc.ends_at > %NOW%) AS next_start
@@ -65,6 +66,17 @@ function buildWhere(p: Params, now: string, kind: ListingKind, f: Filters): { sq
   if (f.times.length) {
     clauses.push(
       `EXISTS (SELECT 1 FROM json_each(r.times_of_day) j WHERE j.value IN (${f.times.map((t) => p.add(t)).join(', ')}))`,
+    );
+  }
+  if (f.days.length) {
+    clauses.push(
+      `EXISTS (SELECT 1 FROM json_each(r.day_types) j WHERE j.value IN (${f.days.map((d) => p.add(d)).join(', ')}))`,
+    );
+  }
+  if (f.languages.length) {
+    // Language the activity runs in, not sign-up help (T05).
+    clauses.push(
+      `EXISTS (SELECT 1 FROM json_each(r.languages) j WHERE j.value IN (${f.languages.map((l) => p.add(l)).join(', ')}))`,
     );
   }
   if (f.audience === 'teens') clauses.push(YOUTH_RULE);
@@ -157,4 +169,54 @@ export async function getPublicListing(
     .all<PublicOccurrence>();
 
   return { listing: projectListing(row), occurrences: results };
+}
+
+/**
+ * Up to `limit` current public listings to suggest when a saved link is no
+ * longer available (persona T03). Uses only the hidden listing's area and
+ * categories, never its content. Alternatives to a youth listing are drawn
+ * only from youth-reviewed listings, so an adult-only listing is never offered
+ * as a youth alternative (master plan section 7).
+ */
+export async function getAlternatives(
+  db: SqlDatabase,
+  slug: string,
+  opts: { kind?: ListingKind; now?: Date; limit?: number } = {},
+): Promise<PublicListing[]> {
+  const kind = opts.kind ?? 'program';
+  const now = nowIso(opts.now);
+  const basis = await db
+    .prepare(
+      `SELECT r.area_id, r.categories, r.youth_eligible FROM listings l
+       JOIN listing_revisions r ON r.listing_id = l.id
+       WHERE l.slug = ?1 AND l.kind = ?2
+       ORDER BY (r.id = l.active_revision_id) DESC, r.id DESC LIMIT 1`,
+    )
+    .bind(slug, kind)
+    .first<{ area_id: number; categories: string; youth_eligible: number }>();
+  if (!basis) return [];
+
+  const p = new Params();
+  const nowP = p.add(now);
+  const clauses = [
+    publicListingRule(nowP),
+    `l.kind = ${p.add(kind)}`,
+    `r.area_id = ${p.add(basis.area_id)}`,
+    `l.slug <> ${p.add(slug)}`,
+  ];
+  if (basis.youth_eligible === 1) clauses.push(YOUTH_RULE);
+  const catsP = p.add(basis.categories);
+  const { results } = await db
+    .prepare(
+      `SELECT ${SELECT_COLUMNS.replaceAll('%NOW%', nowP)} ${PUBLIC_FROM}
+       WHERE ${clauses.join(' AND ')}
+       ORDER BY EXISTS (
+           SELECT 1 FROM json_each(r.categories) a JOIN json_each(${catsP}) b ON a.value = b.value
+         ) DESC,
+         (next_start IS NULL), next_start, r.title COLLATE NOCASE, l.public_id
+       LIMIT ${p.add(opts.limit ?? 3)}`,
+    )
+    .bind(...p.values)
+    .all<ListingRow>();
+  return results.map((row) => projectListing(row));
 }

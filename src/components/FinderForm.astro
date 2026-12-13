@@ -1,17 +1,20 @@
 ---
 import type { PublicArea } from '../lib/directory/queries';
-import { ACCESS_FEATURES, AUDIENCES, CATEGORIES, COSTS, TIMES_OF_DAY, type Filters } from '../lib/directory/filters';
+import { ACCESS_FEATURES, AUDIENCES, CATEGORIES, COSTS, DAY_TYPES, LANGUAGES, TIMES_OF_DAY, type Filters } from '../lib/directory/filters';
+import type { ListingKind } from '../lib/directory/queries';
 
 interface Props {
   areas: PublicArea[];
   filters: Filters;
+  kind: ListingKind;
 }
-const { areas, filters } = Astro.props;
-const moreOpen = filters.audience !== null || filters.cost !== null || filters.access.length > 0;
+const { areas, filters, kind } = Astro.props;
+const action = kind === 'volunteer' ? '/volunteer' : '/find';
+const moreOpen = filters.audience !== null || filters.cost !== null || filters.access.length > 0 || filters.languages.length > 0;
 const cats = Object.entries(CATEGORIES);
 const times = Object.entries(TIMES_OF_DAY);
 ---
-<form method="get" action="/find" aria-labelledby="filters-heading">
+<form method="get" action={action} aria-labelledby="filters-heading">
   <h2 id="filters-heading">Search</h2>
   <p>
     <label for="area">Area</label><br />
@@ -36,14 +39,28 @@ const times = Object.entries(TIMES_OF_DAY);
     ))}
   </fieldset>
 
+  <fieldset>
+    <legend>Day of the week</legend>
+    {Object.entries(DAY_TYPES).map(([value, label]) => (
+      <label class="check"><input type="checkbox" name="day" value={value} checked={filters.days.includes(value as never)} />{label}</label>
+    ))}
+  </fieldset>
+
   <details class="more" open={moreOpen}>
-    <summary>More filters: age group, cost, access</summary>
+    <summary>More filters: language, age group, cost, access</summary>
+    <fieldset>
+      <legend>Language used in the activity</legend>
+      {Object.entries(LANGUAGES).map(([value, label]) => (
+        <label class="check"><input type="checkbox" name="language" value={value} checked={filters.languages.includes(value as never)} />{label}</label>
+      ))}
+      <p class="hint">Matches the language the activity runs in. Each listing also says which languages sign-up help is available in.</p>
+    </fieldset>
     <fieldset>
       <legend>Age group</legend>
       {Object.entries(AUDIENCES).map(([value, label]) => (
         <label class="check"><input type="checkbox" name="audience" value={value} checked={filters.audience === value} />{label}</label>
       ))}
-      <p class="hint">Shows only activities whose host has confirmed teen eligibility and supervision. You will not be asked for your age.</p>
+      <p class="hint">Shows only {kind === 'volunteer' ? 'roles' : 'activities'} whose host has confirmed teen eligibility and supervision. You will not be asked for your age.</p>
     </fieldset>
     <fieldset>
       <legend>Cost</legend>
@@ -60,6 +77,6 @@ const times = Object.entries(TIMES_OF_DAY);
     </fieldset>
   </details>
 
-  <p><button class="button full-mobile" type="submit">Show activities</button></p>
-  {filters.area && <p><a href={`/find?area=${encodeURIComponent(filters.area)}`}>Clear all filters</a> (keeps your area)</p>}
+  <p><button class="button full-mobile" type="submit">{kind === 'volunteer' ? 'Show roles' : 'Show activities'}</button></p>
+  {filters.area && <p><a href={`${action}?area=${encodeURIComponent(filters.area)}`}>Clear all filters</a> (keeps your area)</p>}
 </form>

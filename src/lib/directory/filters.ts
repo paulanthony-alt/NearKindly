@@ -18,6 +18,19 @@ export const TIMES_OF_DAY = {
   evening: 'Evening',
 } as const;
 
+export const DAY_TYPES = {
+  weekday: 'Weekdays',
+  weekend: 'Weekends',
+} as const;
+
+/** Languages the activity itself runs in. Labels shown in English for now. */
+export const LANGUAGES = {
+  en: 'English',
+  es: 'Spanish',
+  zh: 'Chinese',
+  vi: 'Vietnamese',
+} as const;
+
 export const AUDIENCES = {
   teens: 'Teens (13–17)',
 } as const;
@@ -33,6 +46,8 @@ export const ACCESS_FEATURES = {
 
 export type Category = keyof typeof CATEGORIES;
 export type TimeOfDay = keyof typeof TIMES_OF_DAY;
+export type DayType = keyof typeof DAY_TYPES;
+export type Language = keyof typeof LANGUAGES;
 export type Audience = keyof typeof AUDIENCES;
 export type Cost = keyof typeof COSTS;
 export type AccessFeature = keyof typeof ACCESS_FEATURES;
@@ -41,6 +56,8 @@ export interface Filters {
   area: string | null;
   categories: Category[];
   times: TimeOfDay[];
+  days: DayType[];
+  languages: Language[];
   audience: Audience | null;
   cost: Cost | null;
   access: AccessFeature[];
@@ -104,6 +121,8 @@ export function parseFilters(params: URLSearchParams): ParsedFilters {
       area,
       categories: many(params, 'category', CATEGORIES, 'Activity type', rejected),
       times: many(params, 'time', TIMES_OF_DAY, 'Time of day', rejected),
+      days: many(params, 'day', DAY_TYPES, 'Day of the week', rejected),
+      languages: many(params, 'language', LANGUAGES, 'Language', rejected),
       audience: one(params, 'audience', AUDIENCES, 'Age group', rejected),
       cost: one(params, 'cost', COSTS, 'Cost', rejected),
       access: many(params, 'access', ACCESS_FEATURES, 'Access features', rejected),
@@ -119,6 +138,8 @@ export function toSearchParams(f: Partial<Filters>): URLSearchParams {
   if (f.area) p.set('area', f.area);
   for (const c of f.categories ?? []) p.append('category', c);
   for (const t of f.times ?? []) p.append('time', t);
+  for (const d of f.days ?? []) p.append('day', d);
+  for (const l of f.languages ?? []) p.append('language', l);
   if (f.audience) p.set('audience', f.audience);
   if (f.cost) p.set('cost', f.cost);
   for (const a of f.access ?? []) p.append('access', a);
@@ -127,7 +148,7 @@ export function toSearchParams(f: Partial<Filters>): URLSearchParams {
 }
 
 export function hasRefinements(f: Filters): boolean {
-  return f.categories.length > 0 || f.times.length > 0 || f.audience !== null || f.cost !== null || f.access.length > 0;
+  return f.categories.length > 0 || f.times.length > 0 || f.days.length > 0 || f.languages.length > 0 || f.audience !== null || f.cost !== null || f.access.length > 0;
 }
 
 /** Labels for the "applied filters" summary. */
@@ -135,6 +156,8 @@ export function describeFilters(f: Filters): string[] {
   const out: string[] = [];
   for (const c of f.categories) out.push(CATEGORIES[c]);
   for (const t of f.times) out.push(TIMES_OF_DAY[t]);
+  for (const d of f.days) out.push(DAY_TYPES[d]);
+  for (const l of f.languages) out.push(`In ${LANGUAGES[l]}`);
   if (f.audience) out.push(AUDIENCES[f.audience]);
   if (f.cost) out.push(COSTS[f.cost]);
   for (const a of f.access) out.push(ACCESS_FEATURES[a]);

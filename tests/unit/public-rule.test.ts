@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EXPECTATIONS } from '../../fixtures/demo';
 import { parseFilters } from '../../src/lib/directory/filters';
-import { getPublicListing, listEnabledAreas, searchListings } from '../../src/lib/directory/queries';
+import { getAlternatives, getPublicListing, listEnabledAreas, searchListings } from '../../src/lib/directory/queries';
 import { demoDb } from '../helpers/sqlite';
 
 const NOW = new Date('2026-12-13T12:00:00.000Z');
@@ -38,7 +38,8 @@ describe('shared public rule (DIR-02)', () => {
   it('volunteer roles never appear in program results or program detail', async () => {
     expect(await allPublicSlugs(db, 'program')).not.toContain('park-cleanup-crew');
     expect(await getPublicListing(db, 'park-cleanup-crew', { now: NOW })).toBeNull();
-    expect(await allPublicSlugs(db, 'volunteer')).toEqual(['park-cleanup-crew']);
+    const expected = EXPECTATIONS.filter((e) => e.public && e.kind === 'volunteer').map((e) => e.slug).sort();
+    expect(await allPublicSlugs(db, 'volunteer')).toEqual(expected);
   });
 
   it('a newer pending revision never replaces the approved public version', async () => {
@@ -163,5 +164,91 @@ describe('filters and ordering (DIR-01)', () => {
     }
     expect(seen.length).toBe(29);
     expect(new Set(seen).size).toBe(29);
+  });
+});
+
+describe('volunteer roles (VOL-01)', () => {
+  const { db } = demoDb(NOW);
+
+  for (const e of EXPECTATIONS.filter((x) => x.kind === 'volunteer' && !x.public)) {
+    it(`cannot publish "${e.slug}" — ${e.why}`, async () => {
+      expect(await allPublicSlugs(db, 'volunteer')).not.toContain(e.slug);
+      expect(await getPublicListing(db, e.slug, { kind: 'volunteer', now: NOW })).toBeNull();
+    });
+  }
+
+  it('volunteer detail exposes host, ages, supervision, training, screening and the official application', async () => {
+    const d = await getPublicListing(db, 'park-cleanup-crew', { kind: 'volunteer', now: NOW });
+    expect(d?.listing.hostName).toBe('Riverbend Parks Department (demo)');
+    expect(d?.listing.eligibility.label).toBe('Ages 14 and over');
+    expect(d?.listing.supervision).toMatch(/staff supervisor/);
+    expect(d?.listing.role?.training).toMatch(/safety briefing/);
+    expect(d?.listing.role?.screening).toMatch(/permission form/);
+    expect(d?.listing.handoff).toMatchObject({ type: 'website', hostname: 'parks.example.org' });
+  });
+
+  it('a program is not served as a volunteer role', async () => {
+    expect(await getPublicListing(db, 'teen-art-studio', { kind: 'volunteer', now: NOW })).toBeNull();
+  });
+
+  it('teen + weekend volunteer results show only the supervised teen role (T02)', async () => {
+    const all = await allPublicSlugs(db, 'volunteer', '&audience=teens&day=weekend');
+    expect(all).toEqual(['park-cleanup-crew']);
+  });
+
+  it('an unverified website destination hides any listing, not only volunteer roles', async () => {
+    const { raw, db: db2 } = demoDb(NOW);
+    raw.exec(`UPDATE listing_revisions SET destination_verified = 0 WHERE title = 'Teen Art Studio'`);
+    expect(await getPublicListing(db2, 'teen-art-studio', { now: NOW })).toBeNull();
+  });
+
+  it('disallowed role settings cannot even be stored', () => {
+    const { raw } = demoDb(NOW);
+    expect(() => raw.exec(`UPDATE listing_revisions SET role_setting = 'private_home' WHERE id = 1`)).toThrow(/CHECK/);
+  });
+});
+
+describe('day and language filters (T02, T05)', () => {
+  const { db } = demoDb(NOW);
+
+  it('weekend filter matches only weekend listings', async () => {
+    const r = await searchListings(db, f('area=northside&day=weekend'), { now: NOW });
+    expect(r.items.map((i) => i.slug)).toEqual(['chess-club']);
+  });
+
+  it('language filter matches the language of the activity, not sign-up help', async () => {
+    const es = await allPublicSlugs(db, 'program', '&language=es');
+    expect(es).toEqual(['conversation-circle']);
+    // Park cleanup offers Spanish sign-up help but runs in English: not a Spanish match.
+    expect(await allPublicSlugs(db, 'volunteer', '&language=es')).toEqual([]);
+    const d = await getPublicListing(db, 'park-cleanup-crew', { kind: 'volunteer', now: NOW });
+    expect(d?.listing.languages).toEqual(['English']);
+    expect(d?.listing.signupLanguages).toEqual(['English', 'Spanish']);
+  });
+});
+
+describe('alternatives for unavailable listings (T03)', () => {
+  const { db } = demoDb(NOW);
+
+  it('suggests current listings in the same area, same category first', async () => {
+    const alts = await getAlternatives(db, 'knitting-circle', { now: NOW }); // Northside, art
+    expect(alts.length).toBeGreaterThan(0);
+    expect(alts.length).toBeLessThanOrEqual(3);
+    expect(alts.every((a) => a.areaSlug === 'northside')).toBe(true);
+    expect(alts[0]?.categories).toContain('art');
+    expect(alts.map((a) => a.slug)).not.toContain('knitting-circle');
+  });
+
+  it('never suggests anything for an unknown slug or a disabled area', async () => {
+    expect(await getAlternatives(db, 'no-such-listing', { now: NOW })).toEqual([]);
+    expect(await getAlternatives(db, 'eastport-garden-club', { now: NOW })).toEqual([]);
+  });
+
+  it('alternatives to a youth listing are youth-reviewed only', async () => {
+    const { raw, db: db2 } = demoDb(NOW);
+    raw.exec(`UPDATE listings SET publication_state = 'suspended' WHERE slug = 'teen-art-studio'`);
+    const alts = await getAlternatives(db2, 'teen-art-studio', { now: NOW });
+    expect(alts.map((a) => a.slug)).not.toContain('adult-pottery-night');
+    expect(alts.every((a) => a.youthReviewed)).toBe(true);
   });
 });

@@ -1,0 +1,110 @@
+---
+/**
+ * The directory engine's page, shared by /find (programs) and /volunteer
+ * (roles). Only the wording changes between the two.
+ */
+import Base from '../layouts/Base.astro';
+import FinderForm from './FinderForm.astro';
+import ListingCard from './ListingCard.astro';
+import Pagination from './Pagination.astro';
+import Fallbacks from './Fallbacks.astro';
+import { describeFilters, hasRefinements } from '../lib/directory/filters';
+import type { DirectoryData } from '../lib/directory/load';
+
+interface Props {
+  data: DirectoryData;
+}
+const { kind, state, filters, rejected, areas, area, result } = Astro.props.data;
+const words =
+  kind === 'volunteer'
+    ? { h1: 'Volunteer', one: 'role', many: 'roles', title: 'Volunteer roles', path: '/volunteer', nav: 'volunteer' as const }
+    : { h1: 'Find activities', one: 'activity', many: 'activities', title: 'Activities', path: '/find', nav: 'find' as const };
+
+const applied = describeFilters(filters);
+const title = state === 'results' && area ? `${words.title} in ${area.label}` : words.h1;
+---
+<Base title={title} current={words.nav}>
+  <h1>{words.h1}</h1>
+  {kind === 'volunteer' && (
+    <p class="measure">Supervised group roles with established organizations. Every role shows the host’s own application, what training they give, and how they screen volunteers. Private-home visits, driving, handling money, and unsupervised one-to-one roles are not listed.</p>
+  )}
+
+  {state === 'outage' && (
+    <div class="alert warn" role="alert">
+      <h2>Results could not load</h2>
+      <p>Something went wrong on our side. Please <a href={Astro.url.pathname + Astro.url.search}>try again</a>.</p>
+      <Fallbacks />
+    </div>
+  )}
+
+  {state !== 'outage' && (
+    <div class="finder">
+      <div>
+        <FinderForm areas={areas} filters={{ ...filters, area: area?.slug ?? null }} kind={kind} />
+      </div>
+
+      <section aria-labelledby="results-heading">
+        {rejected.length > 0 && state !== 'unsupported' && (
+          <div class="alert warn" role="status">
+            <p>Some options in this link are no longer available and were ignored: {rejected.join(', ')}. Use the search form to choose again.</p>
+          </div>
+        )}
+
+        {state === 'choose' && (
+          <>
+            <h2 id="results-heading">Choose an area to begin</h2>
+            <p>Pick an area from the search form to see {words.many} there. Covered areas: {areas.map((a) => a.label).join(', ')}.</p>
+          </>
+        )}
+
+        {state === 'unsupported' && (
+          <>
+            <h2 id="results-heading">We don’t cover that area yet</h2>
+            <p>This pilot covers only these areas:</p>
+            <ul>{areas.map((a) => <li><a href={`${words.path}?area=${a.slug}`}>{a.label}</a></li>)}</ul>
+            <p>Outside those areas, these may help:</p>
+            <Fallbacks />
+          </>
+        )}
+
+        {state === 'results' && result && area && (
+          <>
+            <h2 id="results-heading">
+              {result.total === 0 ? `No ${words.many} match` : `${result.total} ${result.total === 1 ? words.one : words.many}`} in {area.label}
+            </h2>
+            {applied.length > 0 && (
+              <>
+                <p class="visually-hidden">Filters applied:</p>
+                <ul class="applied" aria-label="Filters applied">{applied.map((label) => <li>{label}</li>)}</ul>
+              </>
+            )}
+            {result.total === 0 ? (
+              <div class="alert">
+                {hasRefinements(filters) ? (
+                  <>
+                    <p>Nothing in {area.label} matches all of these filters. Try removing one filter, or <a href={`${words.path}?area=${area.slug}`}>clear all filters</a>.</p>
+                    <p>Other ways to find {words.many}:</p>
+                    <Fallbacks />
+                  </>
+                ) : (
+                  <>
+                    <p>There are no current {words.many} listed in {area.label}. Try another covered area, or:</p>
+                    <Fallbacks />
+                  </>
+                )}
+              </div>
+            ) : (
+              <>
+                {result.pageCount > 1 && <p>Page {result.page} of {result.pageCount}</p>}
+                <ul class="results-list">
+                  {result.items.map((item) => <li><ListingCard listing={item} /></li>)}
+                </ul>
+                <Pagination filters={filters} page={result.page} pageCount={result.pageCount} basePath={words.path} />
+              </>
+            )}
+          </>
+        )}
+      </section>
+    </div>
+  )}
+</Base>

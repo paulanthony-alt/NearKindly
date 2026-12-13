@@ -19,6 +19,11 @@ The master plan (section 7) proposes Astro, TypeScript, the Astro Cloudflare ada
 9. **No CI workflow yet.** GitHub Actions on a private repository uses metered minutes. The owner asked for no spending, so CI is deferred until the owner decides on the repository's visibility and plan.
 10. **Tool telemetry off.** npm scripts set `ASTRO_TELEMETRY_DISABLED` and `WRANGLER_SEND_METRICS=false`.
 
+11. **Volunteer view reuses the directory engine** (`DirectoryPage.astro`, `ListingDetail.astro`, `searchListings` with `kind`). The shared rule adds the volunteer policy (VOL-01): an allowed role setting, a supervision statement, and a host-owned application. Disallowed role types (private-home visits, rides, money handling, unsupervised one-to-one) have no stored value at all.
+12. **Website handoffs need a verified destination** (`destination_verified`) for every listing kind, not only volunteer roles.
+13. **Alternatives on the unavailable page** (T03) are drawn from the hidden listing's area and categories, never its content. Alternatives to a youth listing are youth-reviewed only. Trade-off: an unknown slug shows no alternatives, so a careful visitor could infer that a hidden slug once existed. This is accepted because the page still shows none of the listing's details. Revisit if that inference matters for a specific suspension.
+14. **Status codes are set in pages, not components.** Astro ignores `Astro.response.status` set inside a child component. Loaders in `src/lib/directory/load.ts` return the status, and each page applies it. A browser test caught this: hidden listings briefly returned 200.
+
 ## Known issues
 
 - `npm audit` reports 5 moderate advisories in `css-what` (via `svgo`, a build-time SVG optimizer that Astro depends on). The slice processes no untrusted SVG. The suggested fix downgrades Astro to 5.x, so it was not applied. Recheck on the next Astro update.

@@ -7,7 +7,7 @@ interface Props {
   headingLevel?: 'h3';
 }
 const { listing } = Astro.props;
-const href = `/programs/${listing.slug}`;
+const href = `${listing.kind === 'volunteer' ? '/volunteer' : '/programs'}/${listing.slug}`;
 const when = listing.schedule.nextStart
   ? `Next: ${formatNext(listing.schedule.nextStart, listing.timezone)}`
   : (listing.schedule.text ?? 'Check the host’s schedule');
@@ -15,6 +15,7 @@ const facts: string[] = [];
 if (listing.access.stepFree === 'yes') facts.push('Step-free entry');
 if (listing.languages.length > 1) facts.push(`Languages: ${listing.languages.join(', ')}`);
 if (listing.handoff.type === 'drop_in') facts.push('Drop-in');
+if (listing.dayTypes.length === 1) facts.push(listing.dayTypes[0] === 'weekend' ? 'Weekends' : 'Weekdays');
 ---
 <article class="card" aria-labelledby={`t-${listing.publicId}`}>
   <h3 id={`t-${listing.publicId}`}><a href={href}>{listing.title}</a></h3>
@@ -22,7 +23,9 @@ if (listing.handoff.type === 'drop_in') facts.push('Drop-in');
     <dt>Host</dt><dd>{listing.hostName}</dd>
     <dt>Where</dt><dd>{listing.areaLabel}</dd>
     <dt>When</dt><dd>{when}</dd>
-    <dt>Cost</dt><dd>{listing.cost.label}</dd>
+    {listing.role
+      ? <><dt>Time</dt><dd>{listing.role.timeCommitment ?? 'Ask the host'}</dd><dt>Setting</dt><dd>{listing.role.settingLabel}</dd></>
+      : <><dt>Cost</dt><dd>{listing.cost.label}</dd></>}
     <dt>Who</dt><dd>{listing.eligibility.label}</dd>
     {facts.length > 0 && <><dt>Also</dt><dd>{facts.join(' · ')}</dd></>}
   </dl>

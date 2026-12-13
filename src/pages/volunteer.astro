@@ -1,0 +1,9 @@
+---
+import DirectoryPage from '../components/DirectoryPage.astro';
+import { getDb } from '../lib/db';
+import { loadDirectory } from '../lib/directory/load';
+
+const data = await loadDirectory(getDb, Astro.url, 'volunteer');
+Astro.response.status = data.status;
+---
+<DirectoryPage data={data} />

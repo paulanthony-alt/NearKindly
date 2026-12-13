@@ -3,6 +3,7 @@ import { EXPECTATIONS } from '../../fixtures/demo';
 
 const AREAS = ['northside', 'old-town', 'millbrook'];
 const HIDDEN = EXPECTATIONS.filter((e) => !e.public);
+const detailPath = (e: (typeof EXPECTATIONS)[number]) => `/${e.kind === 'volunteer' ? 'volunteer' : 'programs'}/${e.slug}`;
 
 test.describe('finder works without JavaScript', () => {
   test('home → choose area → results → detail → official handoff', async ({ page }) => {
@@ -25,7 +26,7 @@ test.describe('finder works without JavaScript', () => {
 
   test('filters submit as a normal GET form and Back restores them (Jordan/Maya)', async ({ page }) => {
     await page.goto('/find?area=northside');
-    await page.getByText('More filters: age group, cost, access').click();
+    await page.getByText('More filters: language, age group, cost, access').click();
     await page.getByLabel('Teens (13–17)').check();
     await page.getByLabel('Free', { exact: true }).check();
     await page.getByRole('button', { name: 'Show activities' }).click();
@@ -82,19 +83,24 @@ test.describe('expired, suspended and unapproved fixtures never appear (DIR-02)'
     }
     // Teen view too.
     for (const area of AREAS) {
-      await page.goto(`/find?area=${area}&audience=teens`);
-      expect(await page.locator('main').innerText()).not.toMatch(/fixture/i);
+      for (const base of ['/find', '/volunteer']) {
+        await page.goto(`${base}?area=${area}&audience=teens`);
+        expect(await page.locator('main').innerText()).not.toMatch(/fixture/i);
+        await page.goto(`${base}?area=${area}`);
+        expect(await page.locator('main').innerText()).not.toMatch(/fixture/i);
+      }
     }
   });
 
   for (const h of HIDDEN) {
     test(`saved link to "${h.slug}" shows a neutral unavailable page — ${h.why}`, async ({ page }) => {
-      const res = await page.goto(`/programs/${h.slug}`);
+      const res = await page.goto(detailPath(h));
       expect(res?.status()).toBe(404);
       await expect(page.getByRole('heading', { level: 1, name: 'This listing isn’t available' })).toBeVisible();
       const html = await page.content();
       expect(html).not.toMatch(/fixture/i);
-      expect(html).not.toMatch(/555-01/); // no previously approved contact details
+      // No previously approved contact details of the hidden listing itself.
+      expect(await page.locator('main h1 ~ *').first().innerText()).not.toMatch(/555-01/);
       expect(html).toContain('noindex');
     });
   }

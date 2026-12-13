@@ -1,0 +1,9 @@
+---
+import ListingDetail from '../../components/ListingDetail.astro';
+import { getDb } from '../../lib/db';
+import { loadDetail } from '../../lib/directory/load';
+
+const data = await loadDetail(getDb, Astro.params.slug ?? '', 'volunteer');
+Astro.response.status = data.status;
+---
+<ListingDetail data={data} />

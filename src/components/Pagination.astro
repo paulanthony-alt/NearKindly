@@ -5,9 +5,10 @@ interface Props {
   filters: Filters;
   page: number;
   pageCount: number;
+  basePath: string;
 }
-const { filters, page, pageCount } = Astro.props;
-const href = (p: number) => `/find?${toSearchParams({ ...filters, page: p }).toString()}`;
+const { filters, page, pageCount, basePath } = Astro.props;
+const href = (p: number) => `${basePath}?${toSearchParams({ ...filters, page: p }).toString()}`;
 const pages = Array.from({ length: pageCount }, (_, i) => i + 1);
 ---
 {pageCount > 1 && (

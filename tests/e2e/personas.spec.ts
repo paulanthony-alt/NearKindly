@@ -20,7 +20,7 @@ test.describe('T01 Maya, 15: free teen art group on a 360px phone', () => {
     await page.goto('/');
     await page.getByLabel('Your area').selectOption('northside');
     await page.getByRole('button', { name: 'Find activities' }).click();
-    await page.getByText('More filters: age group, cost, access').click();
+    await page.getByText('More filters: language, age group, cost, access').click();
     await page.getByLabel('Art and making').check();
     await page.getByLabel('Teens (13–17)').check();
     await page.getByLabel('Free', { exact: true }).check();
@@ -50,13 +50,38 @@ test.describe('T02 Jordan, 17: supervised weekend teen volunteer role', () => {
     await page.getByRole('link', { name: 'Teen Art Studio' }).click();
     await page.goBack();
     await expect(page.getByLabel('Teens (13–17)')).toBeChecked();
-    expect(await page.locator('input[type="date"], input[name*="birth" i], input[name*="age" i]').count()).toBe(0);
+    expect(await page.locator('input[type="date"], input[name*="birth" i], input[name="age" i], input[name="dob" i], select[name="age" i]').count()).toBe(0);
   });
 
-  test.fixme('BLOCKED: volunteer view (/volunteer) with a teen-eligible weekend role', async ({ page }) => {
-    // Needs the volunteer directory (master plan section 4) and a youth-eligible role fixture.
-    const res = await page.goto('/volunteer?area=northside&audience=teens');
-    expect(res?.status()).toBe(200);
+  test('finds a supervised weekend teen role, reads the full handoff, and Back restores filters', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Volunteer', exact: true }).click();
+    await page.getByLabel('Area', { exact: true }).selectOption('northside');
+    await page.getByLabel('Weekends').check();
+    await page.getByText('More filters: language, age group, cost, access').click();
+    await page.getByLabel('Teens (13–17)').check();
+    await page.getByRole('button', { name: 'Show roles' }).click();
+    await expect(page).toHaveURL(/\/volunteer\?area=northside&day=weekend&audience=teens$/);
+
+    const results = page.locator('.results-list');
+    await expect(results.locator('li')).toHaveCount(1);
+    await expect(results).toContainText('Park Cleanup Crew');
+    await expect(results).not.toContainText('Library Tech Helpers'); // adult-only
+    await expect(results).not.toContainText('Food Pantry Sorting'); // unknown age
+    await expect(results).not.toContainText('fixture'); // policy-failing roles
+
+    await page.getByRole('link', { name: 'Park Cleanup Crew' }).click();
+    await expect(page.getByText('Ages 14 and over.')).toBeVisible();
+    await expect(page.getByText(/staff supervisor leads every session/)).toBeVisible();
+    await expect(page.getByText(/10-minute safety briefing/)).toBeVisible();
+    await expect(page.getByText(/guardian permission form for volunteers under 18/)).toBeVisible();
+    const apply = page.getByRole('link', { name: 'Apply on the host’s website' });
+    await expect(apply).toHaveAttribute('href', 'https://parks.example.org/volunteer/cleanup');
+    await expect(page.getByText('This link goes to parks.example.org')).toBeVisible();
+
+    await page.goBack();
+    await expect(page.getByLabel('Weekends')).toBeChecked();
+    await expect(page.getByLabel('Teens (13–17)')).toBeChecked();
   });
 });
 
@@ -91,12 +116,14 @@ test.describe('T03 Evelyn, 76: morning group by phone, tablet with large text', 
     await expect(page.getByRole('link', { name: 'Browse current activities' })).toBeVisible();
   });
 
-  test.fixme('GAP: an expired or full listing offers an equivalent alternative', async ({ page }) => {
-    // Plan section 3: "equivalent alternatives are offered where available". Needs an
-    // operator-mapped alternative or a same-area/same-category suggestion that still
-    // passes the shared rule.
-    await page.goto('/programs/knitting-circle');
-    await expect(page.getByRole('heading', { name: /similar activities/i })).toBeVisible();
+  test('an expired listing suggests similar current activities in the same area', async ({ page }) => {
+    const res = await page.goto('/programs/knitting-circle'); // expired, Northside, art
+    expect(res?.status()).toBe(404);
+    await expect(page.getByRole('heading', { name: 'Similar activities you can join now' })).toBeVisible();
+    const alts = page.locator('.results-list');
+    await expect(alts).toContainText('Teen Art Studio'); // same category first
+    await expect(alts).not.toContainText('Knitting'); // nothing from the hidden listing itself
+    await expect(alts).toContainText('Northside');
   });
 });
 
@@ -125,10 +152,13 @@ test.describe('T04 Samira, 39: caregiver comparing and printing', () => {
     await expect(b.getByRole('heading', { level: 1 })).toHaveText('English–Spanish Conversation Circle');
   });
 
-  test.fixme('GAP: transport notes distinguish a confirmed bus stop from an unverified note', async ({ page }) => {
-    // Schema has no transport fields yet (plan section 4 lists "transport notes").
+  test('distinguishes a host-confirmed bus stop from an unverified transport note', async ({ page }) => {
     await page.goto('/programs/morning-walking-group');
-    await expect(page.getByText(/Transport/)).toBeVisible();
+    await expect(page.getByText(/Bus route 4 stops at Sample Street/)).toBeVisible();
+    await expect(page.getByText('(Confirmed by the host.)')).toBeVisible();
+    await page.goto('/programs/conversation-circle');
+    await expect(page.getByText('Not confirmed by the host:')).toBeVisible();
+    await expect(page.getByText(/the 12 bus stops nearby/)).toBeVisible();
   });
 });
 
@@ -150,10 +180,18 @@ test.describe('T05 Luis, 28: Spanish-welcome group on slow prepaid data', () => 
     expect(elapsed).toBeLessThan(5000);
   });
 
-  test.fixme('GAP: filter by language offered, and show sign-up language separately', async ({ page }) => {
-    // Needs a language filter and a separate "sign-up help available in" field (plan section 3).
-    await page.goto('/find?area=old-town&language=es');
-    await expect(page.getByText(/Sign-up help/)).toBeVisible();
+  test('filters by the language the activity runs in, and shows sign-up language separately', async ({ page }) => {
+    await page.goto('/find?area=old-town');
+    await page.getByText('More filters: language, age group, cost, access').click();
+    await page.getByRole('checkbox', { name: 'Spanish' }).check();
+    await page.getByRole('button', { name: 'Show activities' }).click();
+    await expect(page).toHaveURL(/area=old-town&language=es$/);
+    const results = page.locator('.results-list');
+    await expect(results.locator('li')).toHaveCount(1);
+    await expect(results).toContainText('English–Spanish Conversation Circle');
+    await page.getByRole('link', { name: 'English–Spanish Conversation Circle' }).click();
+    await expect(page.getByText('English, Spanish', { exact: true })).toBeVisible(); // activity language
+    await expect(page.getByText('Sign-up help available in: English.')).toBeVisible(); // separate fact
   });
 });
 
@@ -185,6 +223,14 @@ test.describe('T06 Devin, 34: keyboard and screen reader user (automated proxy)'
       reached = (await page.evaluate(() => document.activeElement?.textContent ?? '')).includes('Call Riverbend Public Library');
     }
     expect(reached).toBe(true);
+  });
+
+  test('can tell whether a library volunteer role offers remote orientation, by keyboard', async ({ page }) => {
+    await page.goto('/volunteer?area=northside');
+    await page.getByRole('link', { name: 'Library Tech Helpers' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(/Orientation can be done remotely by video call/)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Apply on the host’s website' })).toHaveAttribute('href', 'https://library.example.org/volunteer/tech-helpers');
   });
 
   test.fixme('BLOCKED: form with several field errors, error summary links reach each field', async () => {
@@ -248,7 +294,7 @@ test.describe('T08–T10: operator and reporting scripts', () => {
 test.describe('Automated WCAG 2.2 AA scan (axe-core) on persona routes', () => {
   test.use({ javaScriptEnabled: true }); // axe runs in the page; the site itself ships no scripts
 
-  for (const path of ['/', '/find?area=northside', '/find?area=old-town&time=evening&access=step-free', '/programs/teen-art-studio', '/programs/morning-walking-group', '/programs/knitting-circle', '/about']) {
+  for (const path of ['/', '/find?area=northside', '/find?area=old-town&time=evening&access=step-free', '/programs/teen-art-studio', '/programs/morning-walking-group', '/programs/knitting-circle', '/volunteer?area=northside', '/volunteer/park-cleanup-crew', '/about']) {
     test(`no axe violations: ${path}`, async ({ page }) => {
       await page.goto(path);
       const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();

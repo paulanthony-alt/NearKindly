@@ -15,7 +15,10 @@
  *   5. the revision's review deadline is still in the future (expiry is
  *      enforced at read time, so it works even if no background job runs);
  *   6. its schedule still applies: recurring guidance, or at least one
- *      scheduled dated occurrence that has not ended.
+ *      scheduled dated occurrence that has not ended;
+ *   7. a website handoff points to a destination a reviewer has verified;
+ *   8. a volunteer role has an allowed role setting, a supervision statement
+ *      and a host-owned application (website or phone), per VOL-01.
  *
  * Expected table aliases: l = listings, r = listing_revisions,
  * o = organizations, a = areas. `nowParam` is the SQL placeholder bound to the
@@ -37,6 +40,15 @@ export function publicListingRule(nowParam: string): string {
       OR EXISTS (
         SELECT 1 FROM occurrences oc
         WHERE oc.revision_id = r.id AND oc.status = 'scheduled' AND oc.ends_at > ${nowParam}
+      )
+    )
+    AND (r.application_type <> 'website' OR r.destination_verified = 1)
+    AND (
+      l.kind <> 'volunteer'
+      OR (
+        r.role_setting IS NOT NULL
+        AND r.supervision_note IS NOT NULL
+        AND r.application_type IN ('website', 'phone')
       )
     )
   )`;

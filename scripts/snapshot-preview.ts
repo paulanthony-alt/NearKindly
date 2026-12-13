@@ -20,16 +20,19 @@ const AREAS = ['northside', 'old-town', 'millbrook'];
 const SINGLE = [
   'category=art', 'category=conversation', 'category=games', 'category=movement', 'category=reading', 'category=service',
   'time=morning', 'time=afternoon', 'time=evening',
+  'day=weekday', 'day=weekend', 'language=es',
   'audience=teens', 'cost=free', 'access=step-free', 'access=restroom',
 ];
+const VOLUNTEER = ['', 'day=weekday', 'day=weekend', 'audience=teens', 'day=weekend&audience=teens'];
 const COMBOS = ['audience=teens&cost=free', 'access=step-free&access=restroom', 'time=evening&access=step-free&access=restroom'];
 
-const urls: string[] = ['/', '/about', '/find', '/find?area=eastport', '/find?area=northside&category=karaoke', '/this-page-does-not-exist'];
+const urls: string[] = ['/', '/about', '/find', '/volunteer', '/find?area=eastport', '/find?area=northside&category=karaoke', '/this-page-does-not-exist'];
 for (const a of AREAS) {
   urls.push(`/find?area=${a}`);
   for (const s of [...SINGLE, ...COMBOS]) urls.push(`/find?area=${a}&${s}`);
 }
-for (const e of EXPECTATIONS) if (e.kind === 'program') urls.push(`/programs/${e.slug}`);
+for (const a of AREAS) for (const v of VOLUNTEER) urls.push(`/volunteer?area=${a}${v ? `&${v}` : ''}`);
+for (const e of EXPECTATIONS) urls.push(`/${e.kind === 'volunteer' ? 'volunteer' : 'programs'}/${e.slug}`);
 
 /** Deterministic flat filename for a site URL (path + canonical query). */
 function fileFor(url: string): string {
@@ -47,17 +50,18 @@ const BANNER = `<div style="background:#202820;color:#faf7ee;padding:8px 16px;fo
 
 const SCRIPT = `<script>{
 const files=new Set(${JSON.stringify([...files])});
-const fileFor=(qs)=>qs?'find__'+qs.replaceAll('=','-').replaceAll('&','__')+'.html':'find.html';
-for(const form of document.querySelectorAll('form[action="/find"],form[data-preview-action]')){
+const fileFor=(base,qs)=>qs?base+'__'+qs.replaceAll('=','-').replaceAll('&','__')+'.html':base+'.html';
+for(const form of document.querySelectorAll('form[action="/find"],form[action="/volunteer"]')){
+  const base=form.getAttribute('action').slice(1);
   form.addEventListener('submit',(e)=>{
     e.preventDefault();
     const p=new URLSearchParams();
     for(const [k,v] of new FormData(form)){if(v!=='')p.append(k,String(v));}
-    const target=fileFor(p.toString());
+    const target=fileFor(base,p.toString());
     let note=form.querySelector('.preview-note');
     if(files.has(target)){location.href=target;return;}
     if(!note){note=document.createElement('p');note.className='preview-note alert warn';note.setAttribute('role','status');form.appendChild(note);}
-    note.textContent='This exact combination is not in the static preview. Try one area with a single filter, Teens + Free, or both access features. The real site handles every combination.';
+    note.textContent='This exact combination is not in the static preview. Try one area with a single filter, Teens + Free, both access features, or (for volunteering) Weekends + Teens. The real site handles every combination.';
   });
 }
 }</script>`;
@@ -68,7 +72,7 @@ function rewrite(html: string): string {
       const decoded = href.replaceAll('&amp;', '&');
       if (decoded.startsWith('/#')) return m;
       const f = fileFor(decoded);
-      return files.has(f) ? `href="${f}"` : `href="find.html"`;
+      return files.has(f) ? `href="${f}"` : `href="${decoded.startsWith('/volunteer') ? 'volunteer' : 'find'}.html"`;
     })
     .replace('<body>', `<body>${BANNER}`)
     .replace('</body>', `${SCRIPT}</body>`)

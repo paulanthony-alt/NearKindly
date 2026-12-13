@@ -5,7 +5,7 @@ import { SITE } from '../lib/site';
 interface Props {
   title: string;
   description?: string;
-  current?: 'find' | 'home' | 'about';
+  current?: 'find' | 'volunteer' | 'home' | 'about';
   noindex?: boolean;
 }
 const { title, description = SITE.tagline, current, noindex = SITE.demoMode } = Astro.props;
@@ -36,6 +36,7 @@ const pageTitle = title === SITE.name ? title : `${title} · ${SITE.name}`;
         <nav class="site-nav" aria-label="Main">
           <ul>
             <li><a href="/find" aria-current={current === 'find' ? 'page' : undefined}>Find activities</a></li>
+            <li><a href="/volunteer" aria-current={current === 'volunteer' ? 'page' : undefined}>Volunteer</a></li>
             <li><a href="/about" aria-current={current === 'about' ? 'page' : undefined}>About this demo</a></li>
           </ul>
         </nav>

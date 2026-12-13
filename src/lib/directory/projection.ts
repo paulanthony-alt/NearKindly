@@ -34,6 +34,14 @@ export interface ListingRow {
   access_restroom: Tri;
   access_note: string | null;
   languages: string;
+  signup_languages: string;
+  day_types: string;
+  transport_note: string | null;
+  transport_status: 'host_confirmed' | 'unverified' | null;
+  role_setting: RoleSetting | null;
+  time_commitment: string | null;
+  training_note: string | null;
+  screening_note: string | null;
   schedule_kind: 'recurring' | 'dated';
   recurrence_text: string | null;
   reviewed_at: string;
@@ -46,6 +54,17 @@ export interface ListingRow {
 }
 
 export type Tri = 'yes' | 'no' | 'unknown';
+export type RoleSetting = 'onsite_group' | 'outdoor_group' | 'remote' | 'event_group';
+
+export const ROLE_SETTING_LABELS: Record<RoleSetting, string> = {
+  onsite_group: 'In a group at the host’s venue',
+  outdoor_group: 'Outdoors in a supervised group',
+  remote: 'Remote (from home, online)',
+  event_group: 'In a group at a public event',
+};
+
+const LANGUAGE_LABELS: Record<string, string> = { en: 'English', es: 'Spanish', zh: 'Chinese', vi: 'Vietnamese' };
+const languageLabel = (code: string) => LANGUAGE_LABELS[code] ?? code;
 
 export type Handoff =
   | { type: 'website'; url: string; hostname: string; phone: string | null }
@@ -82,7 +101,19 @@ export interface PublicListing {
   handoff: Handoff;
   venue: { name: string | null; address: string | null };
   access: { stepFree: Tri; restroom: Tri; note: string | null };
+  /** Labels of languages the activity runs in. */
   languages: string[];
+  /** Labels of languages in which the host offers sign-up help. */
+  signupLanguages: string[];
+  dayTypes: string[];
+  transport: { note: string; confirmed: boolean } | null;
+  role: {
+    setting: RoleSetting;
+    settingLabel: string;
+    timeCommitment: string | null;
+    training: string | null;
+    screening: string | null;
+  } | null;
   schedule: { kind: 'recurring' | 'dated'; text: string | null; nextStart: string | null };
   reviewedAt: string;
   reviewDueAt: string;
@@ -168,7 +199,22 @@ export function projectListing(row: ListingRow): PublicListing {
     handoff: buildHandoff(row),
     venue: { name: row.venue_name, address: row.public_address },
     access: { stepFree: row.access_step_free, restroom: row.access_restroom, note: row.access_note },
-    languages: jsonArray(row.languages),
+    languages: jsonArray(row.languages).map(languageLabel),
+    signupLanguages: jsonArray(row.signup_languages).map(languageLabel),
+    dayTypes: jsonArray(row.day_types),
+    transport: row.transport_note
+      ? { note: row.transport_note, confirmed: row.transport_status === 'host_confirmed' }
+      : null,
+    role:
+      row.kind === 'volunteer' && row.role_setting
+        ? {
+            setting: row.role_setting,
+            settingLabel: ROLE_SETTING_LABELS[row.role_setting],
+            timeCommitment: row.time_commitment,
+            training: row.training_note,
+            screening: row.screening_note,
+          }
+        : null,
     schedule: { kind: row.schedule_kind, text: row.recurrence_text, nextStart: row.next_start },
     reviewedAt: row.reviewed_at,
     reviewDueAt: row.review_due_at,
